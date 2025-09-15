@@ -1,0 +1,438 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  username      String?   @unique
+  avatar        String?
+  bio           String?
+  skills        String[]
+  interests     String[]
+  location      String?
+  timezone      String?
+  points        Int       @default(0)
+  level         Int       @default(1)
+  role          UserRole  @default(USER)
+  permissions   String[]  @default([])
+  isActive      Boolean   @default(true)
+  isVerified    Boolean   @default(false)
+  lastLoginAt   DateTime?
+  loginAttempts Int       @default(0)
+  lockedUntil   DateTime?
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecret String?
+  privacySettings Json    @default("{}")
+  dataProcessingConsent Boolean @default(false)
+  marketingConsent Boolean @default(false)
+  consentDate   DateTime?
+  dataRetentionDate DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Authentication
+  accounts      Account[]
+  sessions      Session[]
+  
+  // Events
+  eventsCreated Event[]   @relation("EventCreator")
+  eventRegistrations EventRegistration[]
+  
+  // Collaboration
+  chatMessages  ChatMessage[]
+  fileShares    FileShare[]
+  whiteboardSessions WhiteboardSession[]
+  codeEditorSessions CodeEditorSession[]
+  
+  // Achievements
+  achievements  UserAchievement[]
+  badges        UserBadge[]
+  
+  // Analytics
+  analyticsData UserAnalytics[]
+  
+  auditLogs     AuditLog[]
+  integrations  Integration[]
+  payments      Payment[]
+  
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Event {
+  id              String    @id @default(cuid())
+  title           String
+  description     String
+  shortDescription String?
+  imageUrl        String?
+  category        String
+  tags            String[]
+  type            EventType @default(VIRTUAL)
+  status          EventStatus @default(UPCOMING)
+  
+  // Timing
+  startDate       DateTime
+  endDate         DateTime
+  duration        Int       // in minutes
+  timezone        String
+  
+  // Location
+  location        String?
+  virtualLink     String?
+  
+  // Capacity
+  maxParticipants Int?
+  currentParticipants Int @default(0)
+  
+  // Pricing
+  price           Float     @default(0)
+  currency        String    @default("USD")
+  
+  // Rounds/Phases
+  rounds          Int       @default(1)
+  currentRound    Int       @default(1)
+  
+  // Creator
+  creatorId       String
+  creator         User      @relation("EventCreator", fields: [creatorId], references: [id])
+  
+  // Registrations
+  registrations   EventRegistration[]
+  
+  // Analytics
+  analytics       EventAnalytics[]
+  
+  payments        Payment[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@map("events")
+}
+
+model EventRegistration {
+  id        String   @id @default(cuid())
+  userId    String
+  eventId   String
+  status    RegistrationStatus @default(REGISTERED)
+  paymentStatus PaymentStatus @default(PENDING)
+  registeredAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id])
+  event     Event    @relation(fields: [eventId], references: [id])
+  
+  @@unique([userId, eventId])
+  @@map("event_registrations")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  content   String
+  userId    String
+  roomId    String
+  type      MessageType @default(TEXT)
+  metadata  Json?
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id])
+  
+  @@map("chat_messages")
+}
+
+model FileShare {
+  id        String   @id @default(cuid())
+  filename  String
+  originalName String
+  fileUrl   String
+  fileSize  Int
+  mimeType  String
+  userId    String
+  roomId    String
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id])
+  
+  @@map("file_shares")
+}
+
+model WhiteboardSession {
+  id        String   @id @default(cuid())
+  roomId    String
+  data      Json
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user      User     @relation(fields: [userId], references: [id])
+  
+  @@map("whiteboard_sessions")
+}
+
+model CodeEditorSession {
+  id        String   @id @default(cuid())
+  roomId    String
+  code      String
+  language  String
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user      User     @relation(fields: [userId], references: [id])
+  
+  @@map("code_editor_sessions")
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  icon        String
+  points      Int
+  category    String
+  criteria    Json
+  createdAt   DateTime @default(now())
+  
+  userAchievements UserAchievement[]
+  
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+  
+  user          User     @relation(fields: [userId], references: [id])
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+  
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+model Badge {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  icon        String
+  color       String
+  rarity      BadgeRarity @default(COMMON)
+  createdAt   DateTime @default(now())
+  
+  userBadges  UserBadge[]
+  
+  @@map("badges")
+}
+
+model UserBadge {
+  id        String   @id @default(cuid())
+  userId    String
+  badgeId   String
+  earnedAt  DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id])
+  badge     Badge    @relation(fields: [badgeId], references: [id])
+  
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+model EventAnalytics {
+  id              String   @id @default(cuid())
+  eventId         String
+  date            DateTime @default(now())
+  attendees       Int      @default(0)
+  engagement      Float    @default(0)
+  satisfaction    Float    @default(0)
+  completionRate  Float    @default(0)
+  
+  event           Event    @relation(fields: [eventId], references: [id])
+  
+  @@map("event_analytics")
+}
+
+model UserAnalytics {
+  id              String   @id @default(cuid())
+  userId          String
+  date            DateTime @default(now())
+  eventsAttended  Int      @default(0)
+  hoursEngaged    Float    @default(0)
+  collaborations  Int      @default(0)
+  skillsImproved  String[]
+  
+  user            User     @relation(fields: [userId], references: [id])
+  
+  @@map("user_analytics")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  resource  String
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  timestamp DateTime @default(now())
+  
+  user      User?    @relation(fields: [userId], references: [id])
+  
+  @@map("audit_logs")
+}
+
+model Integration {
+  id           String   @id @default(cuid())
+  userId       String
+  type         IntegrationType
+  accessToken  String   @db.Text
+  refreshToken String?  @db.Text
+  expiresAt    DateTime?
+  metadata     Json?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  user         User     @relation(fields: [userId], references: [id])
+  
+  @@unique([userId, type])
+  @@map("integrations")
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  userId                String
+  eventId               String
+  amount                Float
+  currency              String        @default("USD")
+  status                PaymentStatus @default(PENDING)
+  paymentMethod         String
+  stripePaymentIntentId String?
+  metadata              Json?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  
+  user                  User          @relation(fields: [userId], references: [id])
+  event                 Event         @relation(fields: [eventId], references: [id])
+  
+  @@map("payments")
+}
+
+model DataProcessingLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      DataAction
+  dataType    String
+  purpose     String
+  legalBasis  String
+  retention   DateTime?
+  encrypted   Boolean  @default(true)
+  timestamp   DateTime @default(now())
+  
+  @@map("data_processing_logs")
+}
+
+enum EventType {
+  VIRTUAL
+  HYBRID
+  IN_PERSON
+}
+
+enum EventStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  CONFIRMED
+  ATTENDED
+  NO_SHOW
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  CODE
+  SYSTEM
+}
+
+enum BadgeRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum IntegrationType {
+  GOOGLE_CALENDAR
+  OUTLOOK_CALENDAR
+  GITHUB
+  SLACK
+  STRIPE
+  SOCIAL_MEDIA
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum DataAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  EXPORT
+  ANONYMIZE
+}
